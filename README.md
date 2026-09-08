@@ -3,3 +3,5 @@
 Name: Albert Yeung 
 
 Computing ID: axt2bg
+
+Notes: AI was used to help explain how Radio Button works 
