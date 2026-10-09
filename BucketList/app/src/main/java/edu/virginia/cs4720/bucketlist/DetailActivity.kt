@@ -7,17 +7,14 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,216 +23,222 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModelProvider
-import edu.virginia.cs4720.bucketlist.ui.theme.BucketListTheme
 import java.util.Calendar
 
 class DetailActivity : ComponentActivity() {
 
-    private lateinit var viewModel: DetailViewModel
+    private lateinit var viewModel: BucketViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        /*
-         * Get the ID passed from MainActivity.
-         */
-        val itemId =
-            intent.getIntExtra("ITEM_ID", -1)
-
         viewModel =
-            ViewModelProvider(this)[DetailViewModel::class.java]
+            (application as BucketListApplication).bucketViewModel
 
-        viewModel.loadItem(itemId)
+        val index =
+            intent.getIntExtra(
+                "ITEM_INDEX",
+                -1
+            )
+
+        if (index == -1) {
+            finish()
+            return
+        }
+
+        val item =
+            viewModel.items[index]
 
         setContent {
 
-            BucketListTheme {
+            MaterialTheme {
 
-                val item = viewModel.item
+                DetailScreen(
 
-                if (item != null) {
+                    item = item,
 
-                    DetailScreen(
-                        item = item,
+                    onSave = { updatedItem ->
 
-                        onNameChanged = { name ->
-                            viewModel.updateName(name)
-                        },
+                        viewModel.updateItem(
+                            index,
+                            updatedItem
+                        )
 
-                        onDateChanged = { date ->
-                            viewModel.updateDueDate(date)
-                        },
+                        finish()
+                    },
 
-                        onToggle = {
-                            viewModel.toggleCompletion()
-                        },
-
-                        onSave = {
-                            viewModel.save()
-                            finish()
-                        },
-
-                        onCancel = {
-                            finish()
-                        }
-                    )
-                }
+                    onCancel = {
+                        finish()
+                    }
+                )
             }
         }
     }
 }
 
-@Composable
+@androidx.compose.runtime.Composable
 fun DetailScreen(
     item: BucketItem,
-    onNameChanged: (String) -> Unit,
-    onDateChanged: (String) -> Unit,
-    onToggle: () -> Unit,
-    onSave: () -> Unit,
+    onSave: (BucketItem) -> Unit,
     onCancel: () -> Unit
 ) {
-
     val context = LocalContext.current
+
+    var name by remember {
+        mutableStateOf(item.name)
+    }
+
+    var dueDate by remember {
+        mutableStateOf(item.dueDate)
+    }
+
+    var completed by remember {
+        mutableStateOf(item.completed)
+    }
+
+    var completedDate by remember {
+        mutableStateOf(item.completedDate)
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(24.dp),
 
-        verticalArrangement =
-            Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
 
         Text(
-            text = "Bucket List Detail",
+            text = "Edit Bucket Item",
             style = MaterialTheme.typography.headlineMedium
         )
 
-        /*
-         * Name
-         */
         OutlinedTextField(
-            value = item.name,
+            value = name,
 
             onValueChange = {
-                onNameChanged(it)
+                name = it
             },
 
-            modifier = Modifier.fillMaxWidth(),
-
             label = {
-                Text("Item name")
-            }
+                Text("Item Name")
+            },
+
+            modifier = Modifier.fillMaxWidth()
         )
 
-        /*
-         * Due date
-         */
         Button(
             onClick = {
 
-                val calendar =
-                    Calendar.getInstance()
+                showDetailDatePicker(
+                    activity = context as android.app.Activity,
 
-                DatePickerDialog(
-                    context,
+                    onDateSelected = {
+                        dueDate = it
+                    }
+                )
+            },
 
-                    { _, year, month, day ->
-
-                        val selectedDate =
-                            "%04d-%02d-%02d".format(
-                                year,
-                                month + 1,
-                                day
-                            )
-
-                        onDateChanged(selectedDate)
-                    },
-
-                    calendar.get(Calendar.YEAR),
-                    calendar.get(Calendar.MONTH),
-                    calendar.get(Calendar.DAY_OF_MONTH)
-
-                ).show()
-            }
+            modifier = Modifier.fillMaxWidth()
         ) {
 
             Text(
-                text = "Due: ${item.dueDate}"
+                "Due Date: $dueDate"
             )
         }
 
-        /*
-         * Completion checkbox
-         */
         Row(
-            verticalAlignment =
-                Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically
         ) {
 
             Checkbox(
-                checked = item.completed,
+                checked = completed,
 
-                onCheckedChange = {
-                    onToggle()
+                onCheckedChange = { checked ->
+
+                    completed = checked
+
+                    completedDate =
+                        if (checked) {
+                            getToday()
+                        } else {
+                            null
+                        }
                 }
             )
 
-            Text(
-                text = "Completed"
-            )
+            Text("Completed")
         }
 
-        /*
-         * Completed date is DISPLAY ONLY.
-         *
-         * The user cannot directly edit it.
-         */
-        if (item.completed) {
-
-            Text(
-                text =
-                    "Completed date: ${item.completedDate}",
-
-                style =
-                    MaterialTheme.typography.bodyLarge
-            )
-        } else {
-
-            Text(
-                text = "Completed date: None",
-
-                style =
-                    MaterialTheme.typography.bodyLarge
-            )
-        }
-
-        Spacer(
-            modifier = Modifier.height(8.dp)
+        Text(
+            text =
+                if (completed) {
+                    "Completed Date: $completedDate"
+                } else {
+                    "Completed Date: None"
+                }
         )
 
-        /*
-         * Cancel / Save
-         */
         Row(
+            modifier = Modifier.fillMaxWidth(),
+
             horizontalArrangement =
-                Arrangement.spacedBy(12.dp)
+                Arrangement.SpaceBetween
         ) {
 
             Button(
                 onClick = onCancel
             ) {
-
                 Text("Cancel")
             }
 
             Button(
-                onClick = onSave
-            ) {
+                onClick = {
 
+                    val updatedItem =
+                        item.copy(
+                            name = name,
+                            dueDate = dueDate,
+                            completed = completed,
+                            completedDate = completedDate
+                        )
+
+                    onSave(updatedItem)
+                }
+            ) {
                 Text("Save")
             }
         }
     }
+}
+
+fun showDetailDatePicker(
+    activity: android.app.Activity,
+    onDateSelected: (String) -> Unit
+) {
+
+    val calendar = Calendar.getInstance()
+
+    DatePickerDialog(
+
+        activity,
+
+        { _, year, month, day ->
+
+            val selectedDate =
+                String.format(
+                    "%02d/%02d/%04d",
+                    month + 1,
+                    day,
+                    year
+                )
+
+            onDateSelected(selectedDate)
+        },
+
+        calendar.get(Calendar.YEAR),
+        calendar.get(Calendar.MONTH),
+        calendar.get(Calendar.DAY_OF_MONTH)
+
+    ).show()
 }

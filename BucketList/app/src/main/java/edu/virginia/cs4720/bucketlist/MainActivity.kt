@@ -4,234 +4,211 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.Card
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModelProvider
-import edu.virginia.cs4720.bucketlist.ui.theme.BucketListTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
-    private lateinit var viewModel: ListViewModel
+    private lateinit var viewModel: BucketViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         viewModel =
-            ViewModelProvider(this)[ListViewModel::class.java]
+            (application as BucketListApplication).bucketViewModel
 
         setContent {
-            BucketListTheme {
-                BucketListScreen(viewModel)
+            MaterialTheme {
+                BucketListScreen(
+                    viewModel = viewModel,
+                    onCreateClick = {
+                        startActivity(
+                            Intent(this, CreateActivity::class.java)
+                        )
+                    },
+                    onEditClick = { index ->
+                        val intent =
+                            Intent(this, DetailActivity::class.java)
+
+                        intent.putExtra("ITEM_INDEX", index)
+
+                        startActivity(intent)
+                    }
+                )
             }
         }
     }
 }
 
-@Composable
+fun getToday(): String {
+    val formatter =
+        SimpleDateFormat("MM/dd/yyyy", Locale.US)
+
+    return formatter.format(Date())
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@androidx.compose.runtime.Composable
 fun BucketListScreen(
-    viewModel: ListViewModel
+    viewModel: BucketViewModel,
+    onCreateClick: () -> Unit,
+    onEditClick: (Int) -> Unit
 ) {
-
-    val items by viewModel.items.collectAsState()
-
-    val context = LocalContext.current
-
-    /*
-     * Sort:
-     * 1. Incomplete items first
-     * 2. Then completed items
-     * 3. Within each group, earliest due date first
-     */
-    val sortedItems = items.sortedWith(
-        compareBy<BucketItem> { it.completed }
-            .thenBy { it.dueDate }
-    )
+    val items = viewModel.getSortedItems()
 
     Scaffold(
-        floatingActionButton = {
-
-            FloatingActionButton(
-                onClick = {
-
-                    val intent = Intent(
-                        context,
-                        CreateActivity::class.java
-                    )
-
-                    context.startActivity(intent)
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text("Bucket List")
                 }
-            ) {
-
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Add bucket list item"
-                )
-            }
+            )
         }
-    ) { innerPadding ->
+    ) { paddingValues ->
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(paddingValues)
                 .padding(16.dp)
         ) {
 
-            Text(
-                text = "My Bucket List",
-                style = MaterialTheme.typography.headlineMedium
-            )
-
-            Spacer(
-                modifier = Modifier.size(16.dp)
-            )
-
-            if (sortedItems.isEmpty()) {
-
-                Text(
-                    text = "No bucket list items yet.",
-                    style = MaterialTheme.typography.bodyLarge
+            Button(
+                onClick = onCreateClick,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Add"
                 )
 
-            } else {
+                Spacer(modifier = Modifier.padding(4.dp))
 
-                LazyColumn(
-                    verticalArrangement =
-                        Arrangement.spacedBy(8.dp)
-                ) {
+                Text("Add Bucket Item")
+            }
 
-                    items(
-                        items = sortedItems,
-                        key = { item ->
-                            item.id
+            Spacer(modifier = Modifier.padding(8.dp))
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize()
+            ) {
+
+                items(items) { pair ->
+
+                    val index = pair.first
+                    val item = pair.second
+
+                    BucketRow(
+                        item = item,
+
+                        onCheckedChange = { checked ->
+
+                            val updatedItem =
+                                if (checked) {
+                                    item.copy(
+                                        completed = true,
+                                        completedDate = getToday()
+                                    )
+                                } else {
+                                    item.copy(
+                                        completed = false,
+                                        completedDate = null
+                                    )
+                                }
+
+                            viewModel.updateItem(
+                                index,
+                                updatedItem
+                            )
+                        },
+
+                        onEditClick = {
+                            onEditClick(index)
                         }
-                    ) { item ->
-
-                        BucketItemRow(
-                            item = item,
-
-                            onToggle = {
-                                viewModel.toggleCompletion(item)
-                            },
-
-                            onEdit = {
-
-                                val intent = Intent(
-                                    context,
-                                    DetailActivity::class.java
-                                )
-
-                                intent.putExtra(
-                                    "ITEM_ID",
-                                    item.id
-                                )
-
-                                context.startActivity(intent)
-                            }
-                        )
-                    }
+                    )
                 }
             }
         }
     }
 }
 
-@Composable
-fun BucketItemRow(
+@androidx.compose.runtime.Composable
+fun BucketRow(
     item: BucketItem,
-    onToggle: () -> Unit,
-    onEdit: () -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    onEditClick: () -> Unit
 ) {
 
-    Card(
-        modifier = Modifier.fillMaxWidth()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+
+        verticalAlignment = Alignment.CenterVertically
     ) {
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+        Checkbox(
+            checked = item.completed,
+            onCheckedChange = onCheckedChange
+        )
 
-            verticalAlignment =
-                Alignment.CenterVertically
+        Column(
+            modifier = Modifier.weight(1f)
         ) {
 
-            /*
-             * Tapping the checkbox toggles completion.
-             */
-            Checkbox(
-                checked = item.completed,
-
-                onCheckedChange = {
-                    onToggle()
-                }
+            Text(
+                text = item.name,
+                style = MaterialTheme.typography.titleMedium
             )
 
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
+            Text(
+                text = "Due: ${item.dueDate}",
+                style = MaterialTheme.typography.bodyMedium
+            )
 
+            if (item.completed) {
                 Text(
-                    text = item.name,
-                    style =
-                        MaterialTheme.typography.titleMedium
-                )
-
-                Text(
-                    text = "Due: ${item.dueDate}",
-                    style =
-                        MaterialTheme.typography.bodyMedium
-                )
-
-                if (item.completed) {
-
-                    Text(
-                        text =
-                            "Completed: ${item.completedDate}",
-                        style =
-                            MaterialTheme.typography.bodyMedium
-                    )
-                }
-            }
-
-            /*
-             * Pencil/edit button
-             */
-            IconButton(
-                onClick = onEdit
-            ) {
-
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = "Edit item"
+                    text = "Completed: ${item.completedDate}",
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
+        }
+
+        IconButton(
+            onClick = onEditClick
+        ) {
+
+            Icon(
+                imageVector = Icons.Default.Edit,
+                contentDescription = "Edit"
+            )
         }
     }
 }

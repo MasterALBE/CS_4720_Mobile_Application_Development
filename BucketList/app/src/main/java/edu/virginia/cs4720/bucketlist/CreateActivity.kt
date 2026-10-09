@@ -1,5 +1,6 @@
 package edu.virginia.cs4720.bucketlist
 
+import android.app.Activity
 import android.app.DatePickerDialog
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -7,10 +8,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -24,31 +23,34 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModelProvider
-import edu.virginia.cs4720.bucketlist.ui.theme.BucketListTheme
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Locale
 
 class CreateActivity : ComponentActivity() {
 
-    private lateinit var viewModel: CreateViewModel
+    private lateinit var viewModel: BucketViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         viewModel =
-            ViewModelProvider(this)[CreateViewModel::class.java]
+            (application as BucketListApplication).bucketViewModel
 
         setContent {
-
-            BucketListTheme {
-
+            MaterialTheme {
                 CreateScreen(
-                    viewModel = viewModel,
+                    onSave = { name, dueDate ->
+                        val newItem = BucketItem(
+                            name = name,
+                            dueDate = dueDate,
+                            completed = false,
+                            completedDate = null
+                        )
 
-                    onSaved = {
+                        viewModel.addItem(newItem)
                         finish()
                     },
-
                     onCancel = {
                         finish()
                     }
@@ -60,132 +62,106 @@ class CreateActivity : ComponentActivity() {
 
 @Composable
 fun CreateScreen(
-    viewModel: CreateViewModel,
-    onSaved: () -> Unit,
+    onSave: (String, String) -> Unit,
     onCancel: () -> Unit
 ) {
-
-    val context = LocalContext.current
-
     var name by remember {
-        mutableStateOf(viewModel.name)
+        mutableStateOf("")
     }
 
     var dueDate by remember {
-        mutableStateOf(viewModel.dueDate)
+        mutableStateOf("")
     }
+
+    // Obtain the Android context inside the composable.
+    val context = LocalContext.current
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(24.dp),
-
-        verticalArrangement =
-            Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-
         Text(
-            text = "Create Bucket List Item",
+            text = "Create Bucket Item",
             style = MaterialTheme.typography.headlineMedium
         )
 
-        /*
-         * Item name
-         */
         OutlinedTextField(
             value = name,
-
-            onValueChange = { newName ->
-
-                name = newName
-
-                viewModel.name = newName
-            },
-
+            onValueChange = { name = it },
+            label = { Text("Item Name") },
             modifier = Modifier.fillMaxWidth(),
-
-            label = {
-                Text("Item name")
-            }
+            singleLine = true
         )
 
-        /*
-         * Date picker
-         */
         Button(
             onClick = {
+                // Safely obtain the Activity.
+                val activity = context as? Activity
 
-                val calendar =
-                    Calendar.getInstance()
-
-                DatePickerDialog(
-                    context,
-
-                    { _, year, month, day ->
-
-                        val selectedDate =
-                            "%04d-%02d-%02d".format(
-                                year,
-                                month + 1,
-                                day
-                            )
-
+                if (activity != null) {
+                    showDatePicker(activity) { selectedDate ->
                         dueDate = selectedDate
-
-                        viewModel.dueDate =
-                            selectedDate
-                    },
-
-                    calendar.get(Calendar.YEAR),
-                    calendar.get(Calendar.MONTH),
-                    calendar.get(Calendar.DAY_OF_MONTH)
-
-                ).show()
-            }
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
         ) {
-
-            if (dueDate.isBlank()) {
-
-                Text("Choose Due Date")
-
-            } else {
-
-                Text("Due: $dueDate")
-            }
+            Text(
+                if (dueDate.isBlank()) {
+                    "Choose Due Date"
+                } else {
+                    "Due Date: $dueDate"
+                }
+            )
         }
 
-        Spacer(
-            modifier = Modifier.height(8.dp)
-        )
-
-        /*
-         * Cancel and Save
-         */
         Row(
-            horizontalArrangement =
-                Arrangement.spacedBy(12.dp)
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-
             Button(
-                onClick = {
-                    onCancel()
-                }
+                onClick = onCancel
             ) {
-
                 Text("Cancel")
             }
 
             Button(
                 onClick = {
-
-                    if (viewModel.save()) {
-                        onSaved()
+                    if (name.isNotBlank() && dueDate.isNotBlank()) {
+                        onSave(name.trim(), dueDate)
                     }
-                }
+                },
+                enabled = name.isNotBlank() && dueDate.isNotBlank()
             ) {
-
                 Text("Save")
             }
         }
     }
+}
+
+fun showDatePicker(
+    activity: Activity,
+    onDateSelected: (String) -> Unit
+) {
+    val calendar = Calendar.getInstance()
+
+    DatePickerDialog(
+        activity,
+        { _, year, month, day ->
+            val selectedDate = String.format(
+                Locale.US,
+                "%02d/%02d/%04d",
+                month + 1,
+                day,
+                year
+            )
+
+            onDateSelected(selectedDate)
+        },
+        calendar.get(Calendar.YEAR),
+        calendar.get(Calendar.MONTH),
+        calendar.get(Calendar.DAY_OF_MONTH)
+    ).show()
 }
